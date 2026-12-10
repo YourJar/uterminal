@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ubuntu Terminal Emulator</title>
+<style>
+:root{--bg:#171421;--panel:#211d2b;--terminal:#300a24;--green:#4e9a06;--text:#f5f5f5;--muted:#aaa3b5;--accent:#e95420}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#171421,#24152a);color:var(--text);font-family:Ubuntu,"Segoe UI",sans-serif;min-height:100vh}
+header{height:58px;background:#2b2735;display:flex;align-items:center;padding:0 20px;gap:12px;border-bottom:1px solid #484252}
+.dots{display:flex;gap:7px}.dot{width:12px;height:12px;border-radius:50%}.red{background:#ff5f57}.yellow{background:#febc2e}.green{background:#28c840}
+.brand{font-weight:700;margin-left:10px}.brand span{color:#f28b50}.topright{margin-left:auto;color:#c9c3d1;font-size:13px}
+main{max-width:1300px;margin:24px auto;padding:0 18px;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px}
+.window{border:1px solid #4c4050;border-radius:12px;overflow:hidden;box-shadow:0 18px 60px #0007;background:var(--terminal);min-height:68vh;display:flex;flex-direction:column}
+.titlebar{height:42px;background:#302c38;display:flex;align-items:center;justify-content:center;color:#e5e0e9;font-size:13px;position:relative}
+.titlebar .dots{position:absolute;left:14px}
+#screen{height:auto;max-height:58vh;min-height:0;flex:0 1 auto;overflow:auto;padding:18px 20px 10px;font:15px/1.55 "Ubuntu Mono","Cascadia Mono",Consolas,monospace;white-space:pre-wrap;word-break:break-word;scrollbar-color:#67536b #300a24}
+.line{min-height:1.5em}.prompt{color:#8ae234;font-weight:700}.path{color:#729fcf}.cmd{color:#fff}.out{color:#f4edf4}.err{color:#ff7777}.muted{color:#b9aebe}.success{color:#8ae234}
+.inputrow{display:flex;align-items:center;flex:0 0 auto;margin-top:0;padding:0 20px 17px;font:15px "Ubuntu Mono",Consolas,monospace;gap:8px}
+#command{background:transparent;border:0;outline:0;color:white;font:inherit;flex:1;min-width:0;caret-color:#fff}
+.sidebar{background:#211d2b;border:1px solid #484252;border-radius:12px;padding:16px;height:fit-content}
+.sidebar h3{margin:0 0 12px;font-size:15px}.hint{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:14px}
+.group{border-top:1px solid #403949;padding:11px 0}.group strong{font-size:12px;color:#f28b50;display:block;margin-bottom:7px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:#332c3c;border:1px solid #51465b;border-radius:5px;color:#eee;padding:5px 7px;font:12px monospace;cursor:pointer}.chip:hover,.chip.selected{border-color:#e95420;background:#443344}.detail-line{margin-top:8px;overflow-wrap:anywhere}.detail-label{color:#f28b50;font-weight:700}.detail-line code{color:#fff;background:#342b39;padding:2px 4px;border-radius:4px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.btn{border:1px solid #62576b;background:#393241;color:#fff;border-radius:7px;padding:8px 10px;cursor:pointer;font-size:12px}.btn:hover{background:#514458}.btn.primary{background:#e95420;border-color:#e95420}
+.status{font-size:11px;color:#aaa3b5;margin-top:14px;line-height:1.5}
+footer{max-width:1300px;margin:0 auto 24px;padding:0 18px;color:#aaa3b5;font-size:12px}
+@media(max-width:850px){main{grid-template-columns:1fr}.sidebar{order:2}#screen{max-height:58vh}}
+</style>
+</head>
+<body>
+<header><div class="dots"><i class="dot red"></i><i class="dot yellow"></i><i class="dot green"></i></div><div class="brand"><span>●</span> Ubuntu Terminal Emulator</div><div class="topright">bash · local practice environment</div></header>
+<main>
+<section class="window">
+ <div class="titlebar"><div class="dots"><i class="dot red"></i><i class="dot yellow"></i><i class="dot green"></i></div>student@ubuntu: ~</div>
+ <div id="screen" role="log" aria-live="polite"></div>
+ <div class="inputrow"><span id="prompt" class="prompt">student@ubuntu:~$</span><input id="command" autocomplete="off" spellcheck="false" aria-label="Enter Linux command" autofocus></div>
+</section>
+<aside class="sidebar">
+ <h3>Command quick reference</h3>
+ <div class="hint">Click a command to insert it into the terminal. Press Enter to execute. Type <b>help</b> for the full list.</div>
+ <div class="group"><strong>Navigation</strong><div class="chips"><button class="chip">pwd</button><button class="chip">ls -la</button><button class="chip">cd ..</button><button class="chip">cd ~</button></div></div>
+ <div class="group"><strong>Files & folders</strong><div class="chips"><button class="chip">mkdir practice</button><button class="chip">touch notes.txt</button><button class="chip">cat notes.txt</button><button class="chip">cp</button><button class="chip">mv</button><button class="chip">rm</button><button class="chip">rmdir</button></div></div>
+ <div class="group"><strong>Text tools</strong><div class="chips"><button class="chip">head</button><button class="chip">tail</button><button class="chip">wc</button><button class="chip">nl</button><button class="chip">grep</button><button class="chip">find</button></div></div>
+ <div class="group"><strong>System</strong><div class="chips"><button class="chip">uname -a</button><button class="chip">whoami</button><button class="chip">date</button><button class="chip">hostname</button><button class="chip">df -h</button><button class="chip">du -sh .</button><button class="chip">ps</button><button class="chip">top</button></div></div>
+ <div class="group"><strong>Shell & utilities</strong><div class="chips"><button class="chip">history</button><button class="chip">alias</button><button class="chip">echo "Hello Linux"</button><button class="chip">clear</button><button class="chip">help</button><button class="chip">man ls</button><button class="chip">sort</button><button class="chip">uniq</button><button class="chip">chmod +x</button><button class="chip">gzip</button><button class="chip">gunzip</button><button class="chip">sh</button><button class="chip">bash</button><button class="chip">lpr</button><button class="chip">lpq</button><button class="chip">true</button><button class="chip">false</button></div></div>
+ <div class="group" id="detailsGroup"><strong>Command details</strong><div id="commandDetails" class="hint" aria-live="polite">Select any command above to see what it does, its syntax, options and an example.</div></div>
+ <div class="actions"><button class="btn primary" id="reset">Reset filesystem</button><button class="btn" id="download">Download files</button></div>
+ <div class="status">Virtual filesystem exists for this open session. Commands such as sudo, package installation, hardware access and arbitrary native programs are intentionally not executed.</div>
+</aside>
+</main>
+<footer>Ubuntu-inspired learning terminal · Commands are simulated in a safe browser sandbox. Practice files are temporary and reset when the page is refreshed or the filesystem is reset.</footer>
+<script>
+(()=> {
+const $=s=>document.querySelector(s), screen=$('#screen'), input=$('#command');
+const HOME='/home/student';
+let cwd=HOME, previous=HOME, history=[], hpos=0, aliases={}, jobs=[], nextPid=1201;
+let fs={type:'dir',children:{}};
+function node(path){let p=norm(path);let cur=fs;if(p==='/')return cur;for(const part of p.split('/').filter(Boolean)){if(!cur||cur.type!=='dir'||!cur.children[part])return null;cur=cur.children[part]}return cur}
+function norm(p){if(!p)return cwd;if(p==='~')return HOME;if(p.startsWith('~/'))p=HOME+p.slice(1);if(!p.startsWith('/'))p=cwd+'/'+p;let a=[];for(let x of p.split('/')){if(!x||x==='.')continue;if(x==='..')a.pop();else a.push(x)}return '/'+a.join('/')}
+function parent(p){let n=norm(p),i=n.lastIndexOf('/');return i<=0?'/':n.slice(0,i)}
+function base(p){return norm(p).split('/').pop()}
+function put(path,n){let p=norm(path),par=node(parent(p));if(!par||par.type!=='dir')throw Error('No such directory: '+parent(p));par.children[base(p)]=n}
+function mkdirp(p){let cur=fs;for(let part of norm(p).split('/').filter(Boolean)){if(!cur.children[part])cur.children[part]={type:'dir',children:{}};if(cur.children[part].type!=='dir')throw Error(part+': Not a directory');cur=cur.children[part]}}
+function file(p,content=''){put(p,{type:'file',content,mode:'rw-r--r--'})}
+function seed(){fs={type:'dir',children:{}};mkdirp('/home/student');mkdirp('/home/student/Documents');mkdirp('/home/student/Downloads');mkdirp('/home/student/Desktop');mkdirp('/home/student/Pictures');mkdirp('/home/student/Music');mkdirp('/home/student/Public');mkdirp('/home/student/Templates');mkdirp('/home/student/Videos');mkdirp('/tmp');mkdirp('/etc');mkdirp('/var/log');file('/home/student/README.txt','Welcome to the Ubuntu practice terminal!\\nThis is a virtual filesystem.\\nTry: mkdir lab && cd lab\\nThen: touch notes.txt\\n');file('/home/student/Documents/linux.txt','Linux is an operating system kernel.\\nThe shell interprets commands.\\nBash is a popular Linux shell.\\nThe terminal accepts text commands.\\nLinux commands are case-sensitive.\\nFiles live inside directories.\\n');file('/home/student/Downloads/sample.txt','first line\\nLinux commands are useful\\nthird line\\nUbuntu is a Linux distribution\\nfifth line\\nshell and kernel\\nseventh line\\neighth line\\nninth line\\ntenth line\\n');file('/etc/hostname','ubuntu');file('/var/log/syslog','Dec 10 system started\\nDec 10 user logged in\\n');}
+seed();
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function write(text='',cls='out'){let d=document.createElement('div');d.className='line '+cls;d.textContent=text;screen.appendChild(d);screen.scrollTop=screen.scrollHeight}
+function prompt(){let shown=cwd===HOME?'~':cwd.startsWith(HOME)?'~'+cwd.slice(HOME.length):cwd;$('#prompt').textContent='student@ubuntu:'+shown+'$'}
+function tokenize(s){let out=[],cur='',q=null,escp=false;for(let c of s){if(escp){cur+=c;escp=false;continue}if(c==='\\'&&q!=="'"){escp=true;continue}if(q){if(c===q)q=null;else cur+=c;continue}if(c==='"'||c==="'"){q=c;continue}if(/\s/.test(c)){if(cur){out.push(cur);cur=''}}else cur+=c}if(cur)out.push(cur);return out}
+function splitOps(line){let parts=[],buf='',q=null;for(let i=0;i<line.length;i++){let c=line[i];if((c==='"'||c==="'")&&(!q||q===c)){q=q?null:c;buf+=c;continue}if(!q&&(c==='|'||c==='>'||c==='<'||c==='&')){if(buf.trim())parts.push({s:buf.trim(),op:c});buf='';if(c==='>'&&line[i+1]==='>'){parts[parts.length-1].op='>>';i++} }else buf+=c}if(buf.trim())parts.push({s:buf.trim(),op:null});return parts}
+function list(path,opts=[]){let p=norm(path||'.'),n=node(p);if(!n)throw Error('ls: cannot access '+path+': No such file or directory');if(n.type==='file')return [base(p)];let names=Object.keys(n.children).sort();if(!opts.includes('-a')&&!opts.includes('-la')&&!opts.includes('-al'))names=names.filter(x=>!x.startsWith('.'));if(opts.some(x=>x.includes('l'))){return names.map(x=>{let z=n.children[x],kind=z.type==='dir'?'d':'-';return `${kind}${z.mode||'rwxr-xr-x'} 1 student student ${z.type==='dir'?4096:(z.content||'').length} Dec 10 23:00 ${x}${z.type==='dir'?'/':''}`})}return names.map(x=>x+(n.children[x].type==='dir'&&opts.includes('-F')?'/':''))}
+function readfile(p){let n=node(p);if(!n)throw Error('cat: '+p+': No such file or directory');if(n.type!=='file')throw Error('cat: '+p+': Is a directory');return n.content}
+function rm(p,recursive=false){let n=node(p);if(!n)throw Error('rm: cannot remove '+p+': No such file or directory');if(norm(p)==='/'||norm(p)===HOME)throw Error('Permission denied: protected directory');if(n.type==='dir'&&!recursive)throw Error('rm: cannot remove '+p+': Is a directory (use -r)');if(n.type==='dir'&&Object.keys(n.children).length&&!recursive)throw Error('Directory not empty');delete node(parent(p)).children[base(p)]}
+function copy(src,dst){let n=node(src);if(!n)throw Error('cp: cannot stat '+src+': No such file or directory');let dest=node(dst);if(dest&&dest.type==='dir')dst=norm(dst+'/'+base(src));else dst=norm(dst);let clone=JSON.parse(JSON.stringify(n));put(dst,clone)}
+function move(src,dst){copy(src,dst);rm(src,true)}
+function fmtSize(n){return n<1024?n+'B':(n/1024).toFixed(1)+'K'}
+function command(raw,pipeIn=''){let t=tokenize(raw);if(!t.length)return '';let c=t.shift(),a=t;
+if(aliases[c])return command(aliases[c]+' '+a.join(' '),pipeIn);
+const arg=(i,def)=>a[i]??def;
+switch(c){
+case 'help': return `Ubuntu practice terminal — supported commands
+Navigation: pwd, cd [dir], ls [-la -lh -F], clear, history
+Files: mkdir [-p] dir, rmdir dir, touch file, cat file, cp [-r] src dst, mv src dst, rm [-r] file, find path -name pattern
+Text: head [-n N] file, tail [-n N] file, more file, less file, nl file, wc [-lwc] file, grep [-in] pattern file
+System: uname [-a], whoami, who, hostname, date, df [-h], du [-sh] [path], ps [-a], top, jobs, kill PID, nice command
+Shell: echo, alias name=value, man command, sh file, bash file, chmod +x file, gzip file, gunzip file
+Operators: command1 | command2, > file, >> file, < file, && and ;
+Examples: echo "Hello" > hello.txt
+          cat hello.txt | wc -l
+          mkdir lab && cd lab && touch notes.txt`;
+case 'pwd': return cwd;
+case 'cd': {let dest=arg(0,HOME);if(dest==='-'){let x=cwd;cwd=previous;previous=x;return cwd}let p=norm(dest),n=node(p);if(!n)throw Error('cd: '+dest+': No such file or directory');if(n.type!=='dir')throw Error('cd: '+dest+': Not a directory');previous=cwd;cwd=p;prompt();return ''}
+case 'ls': {let opts=a.filter(x=>x.startsWith('-')),paths=a.filter(x=>!x.startsWith('-'));return list(paths[0]||'.',opts).join('\n')||''}
+case 'mkdir': {let paths=a.filter(x=>!x.startsWith('-'));if(!paths.length)throw Error('mkdir: missing operand');for(let p of paths){if(node(p))throw Error('mkdir: cannot create directory '+p+': File exists');if(a.includes('-p'))mkdirp(p);else{let par=node(parent(p));if(!par||par.type!=='dir')throw Error('mkdir: cannot create directory '+p+': No such file or directory');put(p,{type:'dir',children:{}})}}return ''}
+case 'rmdir': for(let p of a){let n=node(p);if(!n)throw Error('rmdir: failed to remove '+p+': No such file or directory');if(n.type!=='dir'||Object.keys(n.children).length)throw Error('rmdir: failed to remove '+p+': Directory not empty');delete node(parent(p)).children[base(p)]}return '';
+case 'touch': if(!a.length)throw Error('touch: missing file operand');for(let p of a){if(!node(p))file(p,'');}return '';
+case 'cat': if(!a.length)return pipeIn;return a.map(readfile).join('\n');
+case 'echo': return a.join(' ').replace(/\\n/g,'\n');
+case 'cp': case 'mv': {let x=a.filter(v=>!v.startsWith('-'));if(x.length<2)throw Error(c+': missing file operand');if(c==='cp')copy(x[0],x[1]);else move(x[0],x[1]);return ''}
+case 'rm': {let rec=a.includes('-r')||a.includes('-rf')||a.includes('-fr');let xs=a.filter(v=>!v.startsWith('-'));if(!xs.length)throw Error('rm: missing operand');xs.forEach(p=>rm(p,rec));return ''}
+case 'head': case 'tail': {let count=10,idx=a.indexOf('-n');if(idx>=0)count=parseInt(a[idx+1])||10;let p=a.find(x=>!x.startsWith('-')&&!/^\d+$/.test(x));let lines=(p?readfile(p):pipeIn).split('\n');if(lines.at(-1)==='')lines.pop();return (c==='head'?lines.slice(0,count):lines.slice(-count)).join('\n')}
+case 'more': case 'less': {let p=a[0];return p?readfile(p):pipeIn}
+case 'nl': {let p=a[0];return (p?readfile(p):pipeIn).split('\n').filter((x,i,ar)=>i<ar.length-1||x).map((x,i)=>String(i+1).padStart(6)+'  '+x).join('\n')}
+case 'wc': {let s=a.find(x=>!x.startsWith('-'))?readfile(a.find(x=>!x.startsWith('-'))):pipeIn;let lines=s? s.split('\n').filter((x,i,ar)=>i<ar.length-1||x).length:0,words=(s.match(/\S+/g)||[]).length,chars=s.length;let opts=a.filter(x=>x.startsWith('-')).join('');return [(!opts||opts.includes('l'))?lines:null,(!opts||opts.includes('w'))?words:null,(!opts||opts.includes('c'))?chars:null].filter(x=>x!==null).join('   ')}
+case 'grep': {let ignore=a.includes('-i'),invert=a.includes('-v'),number=a.includes('-n');let x=a.filter(v=>!v.startsWith('-'));if(x.length<1)throw Error('grep: missing pattern');let pat=x[0],s=x[1]?readfile(x[1]):pipeIn;let re;try{re=new RegExp(pat,ignore?'i':'')}catch(e){throw Error('grep: invalid pattern')};return s.split('\n').map((l,i)=>({l,i})).filter(o=>invert?!re.test(o.l):re.test(o.l)).map(o=>(number?(o.i+1)+':':'')+o.l).join('\n')}
+case 'find': {let start=a[0]||'.',name=a[a.indexOf('-name')+1]||'*',rx=new RegExp('^'+name.replace(/\./g,'\\.').replace(/\*/g,'.*').replace(/\?/g,'.')+'$'),out=[];function walk(p,n){if(p!=='/'&&rx.test(base(p)))out.push(p);if(n.type==='dir')for(let k of Object.keys(n.children))walk((p==='/'?'':p)+'/'+k,n.children[k])}let n=node(start);if(!n)throw Error('find: '+start+': No such file or directory');walk(norm(start),n);return out.join('\n')}
+case 'uname': return a.includes('-a')?'Linux ubuntu 6.8.0-generic #1 SMP x86_64 GNU/Linux':'Linux';
+case 'whoami': return 'student';
+case 'who': return 'student  tty1  2026-12-10 22:45';
+case 'hostname': return 'ubuntu';
+case 'date': return new Date().toString();
+case 'df': return 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/root        20G  4.2G   15G  22% /\ntmpfs           2.0G     0  2.0G   0% /tmp';
+case 'du': {let p=a.find(x=>!x.startsWith('-'))||'.',n=node(p);if(!n)throw Error('du: cannot access '+p);let size=0;function sum(z){if(z.type==='file')size+=(z.content||'').length;else Object.values(z.children).forEach(sum)}sum(n);return a.includes('-sh')?fmtSize(size)+'\t'+p:size+'\t'+p}
+case 'ps': return '  PID TTY          TIME CMD\n 1201 pts/0    00:00:00 bash\n 1208 pts/0    00:00:00 '+(a.includes('-a')?'terminal':'ps');
+case 'top': return 'top - simulated process list\nPID USER  %CPU %MEM COMMAND\n1201 student 0.0 0.1 bash\n1208 student 0.0 0.1 terminal\n\nPress q or Ctrl+C to return.';
+case 'jobs': return jobs.length?jobs.map((j,i)=>`[${i+1}]+ Running    ${j}`).join('\n'):'';
+case 'kill': {let id=a[0];if(!id)throw Error('kill: usage: kill PID');return `bash: kill: (${id}) - No such process (process control is simulated)`}
+case 'nice': return 'nice: simulated command priority; no real process is launched';
+case 'man': {let m={ls:'ls [OPTION]... [FILE]... — list directory contents. -l long listing; -a include hidden files.',cd:'cd [DIR] — change current directory. cd .. parent; cd ~ home; cd - previous.',pwd:'pwd — print current working directory.',mkdir:'mkdir [-p] DIRECTORY — create directories.',rmdir:'rmdir DIRECTORY — remove empty directories.',touch:'touch FILE — create an empty file or update its timestamp.',rm:'rm [-r] FILE — remove files; -r recursively removes directories.',cp:'cp SOURCE DEST — copy files; -r copies directories.',mv:'mv SOURCE DEST — move or rename files.',cat:'cat FILE — display file contents.',grep:'grep PATTERN FILE — print matching lines.',wc:'wc [-lwc] FILE — count lines, words and bytes.',find:'find PATH -name PATTERN — search for files.',head:'head [-n N] FILE — display first lines.',tail:'tail [-n N] FILE — display last lines.',uname:'uname [-a] — print system information.',chmod:'chmod +x FILE — mark a script executable (simulated).'};return m[a[0]]||`No manual entry for ${a[0]||'command'}.`}
+case 'alias': if(!a.length)return Object.entries(aliases).map(([k,v])=>`alias ${k}='${v}'`).join('\n');{let m=raw.match(/^alias\s+([^=]+)=(.*)$/);if(m){aliases[m[1].trim()]=m[2].replace(/^['"]|['"]$/g,'');return ''}throw Error('alias: use alias name=command')}
+case 'history': return history.map((h,i)=>`${String(i+1).padStart(4)}  ${h}`).join('\n');
+case 'clear': screen.innerHTML='';return '';
+case 'whoami': return 'student';
+case 'chmod': {let p=a.at(-1),n=node(p);if(!n)throw Error('chmod: cannot access '+p);n.mode=a[0]==='+x'?'rwxr-xr-x':a[0];return ''}
+case 'gzip': {let p=a[0],n=node(p);if(!n||n.type!=='file')throw Error('gzip: '+p+': No such file');file(p+'.gz',btoa(unescape(encodeURIComponent(n.content))));rm(p);return ''}
+case 'gunzip': {let p=a[0],n=node(p);if(!n||n.type!=='file')throw Error('gunzip: '+p+': No such file');let dest=p.endsWith('.gz')?p.slice(0,-3):p+'.out';file(dest,decodeURIComponent(escape(atob(n.content))));rm(p);return ''}
+case 'sh': case 'bash': {let p=a[0];if(!p)throw Error(c+': missing script file');let src=readfile(p),out='';for(let ln of src.split('\n')){ln=ln.trim();if(ln&&!ln.startsWith('#'))out+=command(ln)+'\n'}return out.trimEnd()}
+case 'lpr': return 'lpr: print queue is not connected in this simulator';
+case 'lpq': return 'no print jobs';
+case 'sort': {let s=a.find(x=>!x.startsWith('-'))?readfile(a.find(x=>!x.startsWith('-'))):pipeIn;return s.split('\n').sort((x,y)=>a.includes('-r')?y.localeCompare(x):x.localeCompare(y)).join('\n')}
+case 'uniq': {let s=a[0]?readfile(a[0]):pipeIn;return s.split('\n').filter((x,i,ar)=>i===0||x!==ar[i-1]).join('\n')}
+case 'date': return new Date().toString();
+case 'true': return '';case 'false': throw Error('command returned false');
+default: throw Error(`${c}: command not found. Type 'help' to see supported commands.`);
+}}
+function runPipeline(line){let parts=splitOps(line),inputText='',last='';for(let i=0;i<parts.length;i++){let part=parts[i],op=part.op;if(op==='|'||op===null||op==='>'||op==='>>'){last=command(part.s,inputText);inputText=last;if(op==='>'||op==='>>'){let dest=parts[i+1]?.s;if(!dest)throw Error('syntax error near redirection');let name=tokenize(dest)[0];if(op==='>>'&&node(name))node(name).content+=last+'\n';else file(name,last+(last?'\n':''));return ''}}}return last}
+function execute(line){line=line.trim();if(!line)return;if(line==='clear'){screen.innerHTML='';return}write(`student@ubuntu:${cwd===HOME?'~':cwd.replace(HOME,'~')}$ ${line}`,'line cmd');history.push(line);hpos=history.length;try{let result='';for(let segment of line.split(/\s*&&\s*|\s*;\s*/)){if(segment.trim())result=runPipeline(segment.trim())}if(result!==undefined&&result!=='')write(result,'out')}catch(e){write(e.message,'err')}prompt()}
+input.addEventListener('keydown',e=>{if(e.key==='Enter'){let v=input.value;input.value='';execute(v)}else if(e.key==='ArrowUp'){e.preventDefault();if(hpos>0)input.value=history[--hpos]||''}else if(e.key==='ArrowDown'){e.preventDefault();if(hpos<history.length)input.value=history[++hpos]||''}else if(e.key==='Tab'){e.preventDefault();let v=input.value.split(' ').pop(),n=node(cwd);if(n&&n.type==='dir'){let match=Object.keys(n.children).find(x=>x.startsWith(v));if(match)input.value=input.value.slice(0,-v.length)+match}}});
+const commandInfo = {
+pwd:['Print the current working directory.','pwd','pwd'],
+cd:['Change the current directory. Use .. for the parent, ~ for your home directory, and - for the previous directory.','cd [DIRECTORY]','cd Documents'],
+ls:['List files and directories. -l shows a detailed listing; -a includes hidden files; -h uses readable sizes; -F marks directories.','ls [OPTIONS] [PATH]','ls -la'],
+mkdir:['Create one or more directories. Use -p to create missing parent directories too.','mkdir [-p] DIRECTORY','mkdir -p projects/demo'],
+rmdir:['Remove an empty directory. It will fail if the directory contains files.','rmdir DIRECTORY','rmdir old-folder'],
+touch:['Create an empty file if it does not exist.','touch FILE','touch notes.txt'],
+cat:['Display the contents of a file. It can also receive input from a pipe.','cat FILE','cat notes.txt'],
+cp:['Copy a file to another name or directory. The simulator supports ordinary file copies.','cp SOURCE DESTINATION','cp notes.txt backup.txt'],
+mv:['Move or rename a file or directory.','mv SOURCE DESTINATION','mv draft.txt final.txt'],
+rm:['Remove a file. Use -r to remove a directory tree. Protected home/root folders cannot be deleted.','rm [-r] FILE_OR_DIRECTORY','rm -r old-project'],
+head:['Show the first lines of a file. -n sets the number of lines.','head [-n COUNT] FILE','head -n 5 notes.txt'],
+tail:['Show the last lines of a file. -n sets the number of lines.','tail [-n COUNT] FILE','tail -n 3 notes.txt'],
+more:['Display file contents in the terminal. Pagination is not interactive in this simulator.','more FILE','more notes.txt'],
+less:['Display file contents in the terminal. Scrolling keys are not emulated.','less FILE','less notes.txt'],
+nl:['Print file lines with line numbers.','nl FILE','nl notes.txt'],
+wc:['Count lines, words and characters. Use -l, -w or -c to select a count.','wc [-lwc] FILE','wc -l notes.txt'],
+grep:['Find lines matching a text or regular-expression pattern. -i ignores case, -n adds line numbers, -v inverts the match.','grep [-in] PATTERN FILE','grep -in linux notes.txt'],
+find:['Search a directory tree by filename. The supported form is -name PATTERN.','find PATH -name PATTERN','find . -name "*.txt"'],
+uname:['Print operating-system information. -a displays the simulated full system description.','uname [-a]','uname -a'],
+whoami:['Print the current simulated username.','whoami','whoami'],
+who:['Show the simulated logged-in user session.','who','who'],
+hostname:['Print the simulated machine hostname.','hostname','hostname'],
+date:['Display the current date and time from your browser environment.','date','date'],
+df:['Show simulated filesystem disk-space information. -h uses human-readable units.','df [-h]','df -h'],
+du:['Estimate file/directory size in the virtual filesystem. -sh gives one concise total.','du [-sh] [PATH]','du -sh Documents'],
+ps:['Show the simulated process list.','ps [-a]','ps'],
+top:['Show a static simulated process overview. It does not monitor real processes.','top','top'],
+jobs:['List simulated background jobs.','jobs','jobs'],
+kill:['Demonstrate process-control syntax. Real processes are never signalled.','kill PID','kill 1208'],
+nice:['Demonstrate command-priority syntax; no native process is launched.','nice COMMAND','nice sort names.txt'],
+history:['Show commands entered during this terminal session.','history','history'],
+alias:['List aliases or define one with name=value.','alias [NAME=COMMAND]','alias ll="ls -la"'],
+echo:['Print text. Supports quoted strings and basic newline escapes.','echo TEXT','echo "Hello Linux"'],
+clear:['Clear the visible terminal output.','clear','clear'],
+help:['Show the simulator command list and usage overview.','help','help'],
+man:['Show the built-in manual summary for a supported command.','man COMMAND','man grep'],
+chmod:['Change simulated file permissions. The common +x form marks a script executable.','chmod MODE FILE','chmod +x run.sh'],
+gzip:['Compress a text file into a simulated .gz file.','gzip FILE','gzip notes.txt'],
+gunzip:['Restore a simulated .gz file.','gunzip FILE.gz','gunzip notes.txt.gz'],
+sh:['Run a basic script file line by line in the simulator. Not all shell syntax is supported.','sh SCRIPT','sh hello.sh'],
+bash:['Run a basic script file line by line in the simulator. Not all Bash syntax is supported.','bash SCRIPT','bash hello.sh'],
+sort:['Sort lines alphabetically. -r reverses the order.','sort [-r] [FILE]','sort names.txt'],
+uniq:['Remove adjacent duplicate lines. Sort first if duplicates are not already adjacent.','uniq [FILE]','sort names.txt | uniq'],
+lpr:['Show the print-command placeholder. Printing is not connected.','lpr FILE','lpr report.txt'],
+lpq:['Show the print-queue placeholder. No real printer queue is connected.','lpq','lpq'],
+true:['Return a successful status without printing output.','true','true'],
+false:['Return an unsuccessful status.','false','false']
+};
+const commandOptions = {
+ ls:'-l detailed list · -a include hidden files · -F mark directories · -h readable sizes (with -l)',
+ mkdir:'-p create parent directories when needed',
+ rm:'-r remove directories recursively · -f force (simulated; protected folders remain safe)',
+ head:'-n COUNT choose how many lines to show (default: 10)',
+ tail:'-n COUNT choose how many lines to show (default: 10)',
+ grep:'-i ignore case · -n show line numbers · -v invert the match',
+ wc:'-l count lines · -w count words · -c count characters',
+ ps:'-a show all simulated processes · -u USER filter by user (basic simulation)',
+ chmod:'a+r grant read permission to all · u+rwx grant owner read/write/execute · +x mark executable',
+ gzip:'Creates FILE.gz in the virtual filesystem',
+ gunzip:'Decompresses FILE.gz in the virtual filesystem',
+ find:'-name PATTERN match file names; supports * and ? wildcards',
+ cd:'.. parent directory · ~ home directory · - previous directory',
+ cp:'Copies the source; the original remains unchanged',
+ mv:'Moves or renames the source',
+ more:'Press q in a real pager to quit; this simulator prints the file directly',
+ less:'In a real pager, supports scrolling and search; this simulator prints the file directly',
+ sh:'Runs supported script lines in the simulator; it is not a full POSIX shell',
+ bash:'Runs supported script lines in the simulator; it is not a full Bash interpreter',
+ kill:'PID or %JOB selects a process/job; process termination is simulated',
+ df:'-h human-readable disk sizes',
+ du:'-sh show a summarized size · -sk show size in KiB',
+ sort:'-r reverse sort order',
+ uniq:'Removes adjacent duplicate lines; use sort first for general duplicate removal'
+};
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{
+ const raw=b.textContent.trim(), name=raw.split(/\s+/)[0], info=commandInfo[name];
+ document.querySelectorAll('.chip').forEach(x=>x.classList.remove('selected'));
+ b.classList.add('selected');
+ if(info){
+   const box=document.getElementById('commandDetails');
+   box.replaceChildren();
+   const description=document.createElement('div'); description.textContent=info[0]; box.appendChild(description);
+   const syntax=document.createElement('div'); syntax.className='detail-line'; syntax.innerHTML='<span class="detail-label">Syntax</span> '; const syntaxCode=document.createElement('code'); syntaxCode.textContent=info[1]; syntax.appendChild(syntaxCode); box.appendChild(syntax);
+   const example=document.createElement('div'); example.className='detail-line'; example.innerHTML='<span class="detail-label">Example</span> '; const exampleCode=document.createElement('code'); exampleCode.textContent=info[2]; example.appendChild(exampleCode); box.appendChild(example);
+   if(commandOptions[name]){const options=document.createElement('div');options.className='detail-line';const label=document.createElement('span');label.className='detail-label';label.textContent='Options / notes ';options.appendChild(label);options.appendChild(document.createTextNode(commandOptions[name]));box.appendChild(options);}
+   const run=document.createElement('div');run.className='detail-line';run.textContent='Clicking also places the command in the terminal input. Press Enter to run it.';box.appendChild(run);
+ }
+ input.value=raw;input.focus();
+}));
+$('#reset').onclick=()=>{if(confirm('Reset the virtual filesystem and terminal history?')){seed();cwd=HOME;previous=HOME;history=[];aliases={};jobs=[];screen.innerHTML='';write('Filesystem reset. Welcome back!','success');prompt();input.focus()}};
+$('#download').onclick=()=>{let rows=[];function walk(p,n){if(n.type==='file')rows.push([p,n.content]);else for(let [k,v] of Object.entries(n.children))walk((p==='/'?'':p)+'/'+k,v)}walk('/',fs);let blob=new Blob([rows.map(([p,c])=>'===== '+p+' =====\n'+c).join('\n\n')],{type:'text/plain'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='ubuntu-practice-files.txt';a.click();URL.revokeObjectURL(u)};
+write('Welcome to Ubuntu 24.04 LTS (simulated browser terminal)','success');
+write('This is a safe practice environment with a virtual filesystem.','muted');
+write('Type help to see supported commands. Try: ls -la','muted');
+prompt();input.focus();
+})();
+</script>
+</body></html>
