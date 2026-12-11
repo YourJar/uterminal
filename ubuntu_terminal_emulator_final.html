@@ -78,63 +78,33 @@ function move(src,dst){copy(src,dst);rm(src,true)}
 function fmtSize(n){return n<1024?n+'B':(n/1024).toFixed(1)+'K'}
 
 let shellVars={};
-function runScript(path,scriptArgs=[]){
- const src=readfile(path), lines=src.split(/\r?\n/), vars={...shellVars}, funcs={}, output=[];
- const expand=s=>String(s).replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)|\$(\d+)|\$\?/g,(_,b,n,num,q)=>b!==undefined?(vars[b]??''):n!==undefined?(vars[n]??''):num!==undefined?(scriptArgs[Number(num)-1]??''):'0');
- const strip=s=>s.trim().replace(/\s+#.*$/,'').trim();
- function condition(s){
-  s=expand(s).replace(/^\[\[?\s*/,'').replace(/\s*\]\]?$/,'').trim();
-  let m=s.match(/^(.*?)\s+(-eq|-ne|-gt|-ge|-lt|-le|==|=|!=)\s+(.*?)$/);
-  if(m){let x=m[1].replace(/^['"]|['"]$/g,''),y=m[3].replace(/^['"]|['"]$/g,'');if(m[2]==='='||m[2]==='==')return x===y;if(m[2]==='!=')return x!==y;let a=Number(x),b=Number(y);return m[2]==='-eq'?a===b:m[2]==='-ne'?a!==b:m[2]==='-gt'?a>b:m[2]==='-ge'?a>=b:m[2]==='-lt'?a<b:a<=b}
-  m=s.match(/^(-n|-z)\s+(.+)$/);if(m){let v=m[2].replace(/^['"]|['"]$/g,'');return m[1]==='-n'?v.length>0:v.length===0}
-  return s.replace(/^['"]|['"]$/g,'').length>0;
+function runScript(path,args=[]){
+ const src=readfile(path).replace(/\r/g,'').split('\n'),v={...shellVars,HOME,USER:'student',PWD:cwd},fn={},out=[];
+ let status=0,stopped=false;
+ const trim=s=>s.trim().replace(/\s+#.*$/,'').trim();
+ const val=s=>String(s).replace(/\$\(\((.*?)\)\)/g,(_,e)=>String(calc(e))).replace(/\$\{#(\w+)\}/g,(_,k)=>String((v[k]||'').length)).replace(/\$\{(\w+):-([^}]*)\}/g,(_,k,d)=>v[k]||d).replace(/\$\{(\w+)\}/g,(_,k)=>v[k]??'').replace(/\$(\w+)/g,(_,k)=>v[k]??'').replace(/\$(\d+)/g,(_,n)=>args[+n-1]??'').replace(/\$#/g,String(args.length)).replace(/\$@|\$\*/g,args.join(' ')).replace(/\$\?/g,String(status));
+ function calc(e){let x=String(e).replace(/\b([A-Za-z_]\w*)\b/g,(_,k)=>v[k]??0);if(!/^[\d\s()+\-*/%<>=!&|.]+$/.test(x))throw Error('bash: invalid arithmetic expression');let t=x.match(/\d+(?:\.\d+)?|[()+\-*/%<>]/g)||[],p=0;const atom=()=>{let z=t[p++];if(z==='('){let n=expr();p++;return n}if(z==='-')return -atom();return Number(z)};const mul=()=>{let n=atom();while(['*','/','%'].includes(t[p])){let o=t[p++],b=atom();n=o==='*'?n*b:o==='/'?n/b:n%b}return n};const expr=()=>{let n=mul();while(['+','-'].includes(t[p])){let o=t[p++],b=mul();n=o==='+'?n+b:n-b}return n};return expr()}
+ function test(s){s=val(s).replace(/^\[\[?\s*/,'').replace(/\s*\]\]?$/,'').trim();let m=s.match(/^(.*?)\s+(-eq|-ne|-gt|-ge|-lt|-le|=|==|!=|-n|-z|-e|-f|-d)\s+(.*?)$/);if(!m)return !!s;let a=m[1].replace(/^['"]|['"]$/g,''),b=m[3].replace(/^['"]|['"]$/g,''),o=m[2];if(o==='='||o==='==')return a===b;if(o==='!=')return a!==b;if(o==='-n')return !!a;if(o==='-z')return !a;if(['-e','-f','-d'].includes(o)){let n=node(a);return !!n&&(o==='-e'||o==='-f'&&n.type==='file'||o==='-d'&&n.type==='dir')}a=Number(a);b=Number(b);return o==='-eq'?a===b:o==='-ne'?a!==b:o==='-gt'?a>b:o==='-ge'?a>=b:o==='-lt'?a<b:a<=b}
+ function endAt(lines,from,stop){let d=0;for(let i=from;i<lines.length;i++){let z=trim(lines[i]),w=z.split(/\s/)[0];if(['if','for','while','until','case'].includes(w))d++;if(stop.includes(z)&&d===0)return i;if(['fi','done','esac'].includes(w)&&d>0)d--;}return lines.length}
+ function simple(s){s=s.trim();if(!s)return;
+ let m=s.match(/^([A-Za-z_]\w*)=(.*)$/);if(m){v[m[1]]=val(m[2].replace(/^['"]|['"]$/g,''));return}
+ m=s.match(/^(local|export|readonly|declare|unset)\s+(.+)$/);if(m){for(let x of tokenize(val(m[2]))){if(m[1]==='unset')delete v[x];else{let j=x.indexOf('=');if(j>0)v[x.slice(0,j)]=x.slice(j+1);else if(m[1]==='export')v[x]=v[x]||''}}return}
+ m=s.match(/^read\s+(?:-p\s+(['"])(.*?)\1\s+)?([\w]+)/);if(m){v[m[3]]=window.prompt(m[2]?val(m[2]):'Enter '+m[3]+':','')??'';return}
+ m=s.match(/^printf\s+([\s\S]+)$/);if(m){let a=tokenize(val(m[1])),fmt=(a.shift()||'').replace(/\\n/g,'\n').replace(/\\t/g,'\t'),i=0;return fmt.replace(/%[sdif]|%%/g,x=>x==='%%'?'%':String(a[i++]??''))}
+ if(s===':')return '';
+ if(s==='break'||s==='continue'||s==='return'||s==='exit')return {control:s};
+ let ex=val(s),call=ex.match(/^([A-Za-z_]\w*)\s*(.*)$/);if(call&&fn[call[1]]){let old=args;args=tokenize(call[2]);let r=run(fn[call[1]],0,fn[call[1]].length);args=old;return r}
+ try{return command(ex)}catch(e){status=1;return e.message}
  }
- function block(start,stops,depth=0){
-  if(depth>15)throw Error('bash: script nesting limit exceeded');
-  let i=start;
-  while(i<lines.length){
-   let raw=strip(lines[i]), low=raw.replace(/;.*$/,'').trim();
-   if(!raw||raw.startsWith('#')){i++;continue}
-   if(stops.includes(low)||stops.includes(raw))return {i,stop:low};
-   let m=raw.match(/^if\s+(.+?)(?:;\s*then)?$/);
-   if(m){
-    let cond=m[1].replace(/;\s*then$/,'').trim(),bodyStart=i+1;
-    if(!/;\s*then$/.test(raw)&&strip(lines[bodyStart])==='then')bodyStart++;
-    let yes=block(bodyStart,['else','fi'],depth+1),noEnd=yes.i;
-    if(yes.stop==='else'){let no=block(yes.i+1,['fi'],depth+1);noEnd=no.i;if(!condition(cond))output.push(...no.out||[])}
-    if(condition(cond))output.push(...yes.out||[]);
-    i=noEnd+1;continue;
-   }
-   m=raw.match(/^for\s+([A-Za-z_]\w*)\s+in\s+(.+?)(?:;\s*do)?$/);
-   if(m){
-    let vals=tokenize(expand(m[2].replace(/;\s*do$/,'').trim())),bodyStart=i+1;
-    if(!/;\s*do$/.test(raw)&&strip(lines[bodyStart])==='do')bodyStart++;
-    let body=block(bodyStart,['done'],depth+1);
-    for(const v of vals){vars[m[1]]=v;const oldOut=output.length;runLines(bodyStart,body.i,depth+1); }
-    i=body.i+1;continue;
-   }
-   m=raw.match(/^([A-Za-z_]\w*)\s*\(\s*\)\s*\{\s*$/);
-   if(m){let body=block(i+1,['}'],depth+1);funcs[m[1]]=lines.slice(i+1,body.i);i=body.i+1;continue}
-   m=raw.match(/^([A-Za-z_]\w*)\s*\(\s*\)\s*\{\s*(.*?)\s*\}\s*$/);
-   if(m){funcs[m[1]]=[m[2]];i++;continue}
-   if(/^[A-Za-z_]\w*=/.test(raw)){let k=raw.slice(0,raw.indexOf('=')),v=raw.slice(raw.indexOf('=')+1).trim();vars[k]=expand(v.replace(/^(['"])(.*)\1$/,'$2'));i++;continue}
-   if(/^read\s+/.test(raw)){let z=raw.replace(/^read\s+/,'').trim(),pm=z.match(/^-p\s+(['"])(.*?)\1\s+(.+)$/),key;if(pm){key=pm[3].trim().split(/\s+/)[0];vars[key]=window.prompt(expand(pm[2]),'')??''}else{key=z.split(/\s+/)[0]||'REPLY';vars[key]=window.prompt('Enter '+key+':','')??''}i++;continue}
-   if(raw==='break'||raw==='return'||raw==='exit')return {i,stop:raw};
-   let expanded=expand(raw),call=expanded.match(/^([A-Za-z_]\w*)\s*(.*)$/);
-   if(call&&funcs[call[1]]){let args=tokenize(call[2]),saved=scriptArgs;scriptArgs=args;runLines(0,funcs[call[1]].length,depth+1,funcs[call[1]]);scriptArgs=saved;i++;continue}
-   if(expanded===':'){i++;continue}
-   const result=command(expanded);if(result!==undefined&&result!=='')output.push(result);i++;
-  }
-  return {i,stop:'',out:[]};
- }
- function runLines(a,b,depth=0,source=lines){
-  const original=lines;
-  if(source!==lines){const result=[];for(let k=a;k<b;k++){let z=strip(source[k]);if(!z||z.startsWith('#'))continue;let expanded=expand(z);if(/^[A-Za-z_]\w*=/.test(z)){let ix=z.indexOf('=');vars[z.slice(0,ix)]=expand(z.slice(ix+1));continue}let v=command(expanded);if(v)result.push(v)}output.push(...result);return}
-  const result=block(a,['__never__'],depth);return result;
- }
- const r=block(0,[],0);
- shellVars={...shellVars,...vars};
- return output.join('\n');
+ function run(lines,a,b){let i=a,guard=0;while(i<b&&!stopped){if(++guard>5000)throw Error('bash: script step limit exceeded');let s=trim(lines[i]||'');if(!s||s.startsWith('#')){i++;continue}
+ let m=s.match(/^([A-Za-z_]\w*)\s*\(\s*\)\s*\{\s*$/);if(m){let j=i+1;while(j<b&&trim(lines[j])!=='}')j++;fn[m[1]]=lines.slice(i+1,j);i=j+1;continue}
+ m=s.match(/^if\s+(.+?)(?:;\s*then)?$/);if(m){let j=i+1;if(trim(lines[j])==='then')j++;let fi=endAt(lines,j,['fi']),el=lines.findIndex((x,k)=>k>=j&&k<fi&&trim(x)==='else');if(test(m[1].replace(/;\s*then$/,'')))run(lines,j,el<0?fi:el);else if(el>=0)run(lines,el+1,fi);i=fi+1;continue}
+ m=s.match(/^for\s+(\w+)\s+in\s+(.+?)(?:;\s*do)?$/);if(m){let j=i+1;if(trim(lines[j])==='do')j++;let done=endAt(lines,j,['done']);for(let x of tokenize(val(m[2].replace(/;\s*do$/,'')))){v[m[1]]=x;let r=run(lines,j,done);if(r?.control==='break')break;if(r?.control==='return'||r?.control==='exit')return r}i=done+1;continue}
+ m=s.match(/^(while|until)\s+(.+?)(?:;\s*do)?$/);if(m){let j=i+1;if(trim(lines[j])==='do')j++;let done=endAt(lines,j,['done']),n=0;while((m[1]==='while'?test(m[2]):!test(m[2]))&&n++<500){let r=run(lines,j,done);if(r?.control==='break')break;if(r?.control==='return'||r?.control==='exit')return r}i=done+1;continue}
+ if(s==='then'||s==='do'||s==='fi'||s==='done'||s==='else'||s==='}') {i++;continue}
+ for(let part of s.split(/\s*;\s*/)){let r=simple(part);if(typeof r==='string'&&r)out.push(r);else if(r?.control){if(r.control==='return'||r.control==='exit'){stopped=true;return r}if(r.control==='break'||r.control==='continue')return r}}
+ i++}return}
+ run(src,0,src.length);shellVars={...shellVars,...v};return out.join('\n')
 }
 
 function command(raw,pipeIn=''){let t=tokenize(raw);if(!t.length)return '';let c=t.shift(),a=t;
@@ -146,7 +116,7 @@ Navigation: pwd, cd [dir], ls [-la -lh -F], clear, history
 Files: mkdir [-p] dir, rmdir dir, touch file, cat file, cp [-r] src dst, mv src dst, rm [-r] file, find path -name pattern
 Text: head [-n N] file, tail [-n N] file, more file, less file, nl file, wc [-lwc] file, grep [-in] pattern file
 System: uname [-a], whoami, who, hostname, date, df [-h], du [-sh] [path], ps [-a], top, jobs, kill PID, nice command
-Shell: echo, alias name=value, man command, sh file, bash file, chmod +x file, gzip file, gunzip file
+Shell scripting: variables, read, printf, tests, if/else, for/while/until, functions, arithmetic, script arguments, sh and bash, gunzip file
 Operators: command1 | command2, > file, >> file, < file, && and ;
 Examples: echo "Hello" > hello.txt
           cat hello.txt | wc -l
