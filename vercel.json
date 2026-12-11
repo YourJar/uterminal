@@ -1,0 +1,9 @@
+
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/ubuntu_terminal_emulator_final.html"
+    }
+  ]
+}
