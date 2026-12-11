@@ -76,6 +76,67 @@ function rm(p,recursive=false){let n=node(p);if(!n)throw Error('rm: cannot remov
 function copy(src,dst){let n=node(src);if(!n)throw Error('cp: cannot stat '+src+': No such file or directory');let dest=node(dst);if(dest&&dest.type==='dir')dst=norm(dst+'/'+base(src));else dst=norm(dst);let clone=JSON.parse(JSON.stringify(n));put(dst,clone)}
 function move(src,dst){copy(src,dst);rm(src,true)}
 function fmtSize(n){return n<1024?n+'B':(n/1024).toFixed(1)+'K'}
+
+let shellVars={};
+function runScript(path,scriptArgs=[]){
+ const src=readfile(path), lines=src.split(/\r?\n/), vars={...shellVars}, funcs={}, output=[];
+ const expand=s=>String(s).replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)|\$(\d+)|\$\?/g,(_,b,n,num,q)=>b!==undefined?(vars[b]??''):n!==undefined?(vars[n]??''):num!==undefined?(scriptArgs[Number(num)-1]??''):'0');
+ const strip=s=>s.trim().replace(/\s+#.*$/,'').trim();
+ function condition(s){
+  s=expand(s).replace(/^\[\[?\s*/,'').replace(/\s*\]\]?$/,'').trim();
+  let m=s.match(/^(.*?)\s+(-eq|-ne|-gt|-ge|-lt|-le|==|=|!=)\s+(.*?)$/);
+  if(m){let x=m[1].replace(/^['"]|['"]$/g,''),y=m[3].replace(/^['"]|['"]$/g,'');if(m[2]==='='||m[2]==='==')return x===y;if(m[2]==='!=')return x!==y;let a=Number(x),b=Number(y);return m[2]==='-eq'?a===b:m[2]==='-ne'?a!==b:m[2]==='-gt'?a>b:m[2]==='-ge'?a>=b:m[2]==='-lt'?a<b:a<=b}
+  m=s.match(/^(-n|-z)\s+(.+)$/);if(m){let v=m[2].replace(/^['"]|['"]$/g,'');return m[1]==='-n'?v.length>0:v.length===0}
+  return s.replace(/^['"]|['"]$/g,'').length>0;
+ }
+ function block(start,stops,depth=0){
+  if(depth>15)throw Error('bash: script nesting limit exceeded');
+  let i=start;
+  while(i<lines.length){
+   let raw=strip(lines[i]), low=raw.replace(/;.*$/,'').trim();
+   if(!raw||raw.startsWith('#')){i++;continue}
+   if(stops.includes(low)||stops.includes(raw))return {i,stop:low};
+   let m=raw.match(/^if\s+(.+?)(?:;\s*then)?$/);
+   if(m){
+    let cond=m[1].replace(/;\s*then$/,'').trim(),bodyStart=i+1;
+    if(!/;\s*then$/.test(raw)&&strip(lines[bodyStart])==='then')bodyStart++;
+    let yes=block(bodyStart,['else','fi'],depth+1),noEnd=yes.i;
+    if(yes.stop==='else'){let no=block(yes.i+1,['fi'],depth+1);noEnd=no.i;if(!condition(cond))output.push(...no.out||[])}
+    if(condition(cond))output.push(...yes.out||[]);
+    i=noEnd+1;continue;
+   }
+   m=raw.match(/^for\s+([A-Za-z_]\w*)\s+in\s+(.+?)(?:;\s*do)?$/);
+   if(m){
+    let vals=tokenize(expand(m[2].replace(/;\s*do$/,'').trim())),bodyStart=i+1;
+    if(!/;\s*do$/.test(raw)&&strip(lines[bodyStart])==='do')bodyStart++;
+    let body=block(bodyStart,['done'],depth+1);
+    for(const v of vals){vars[m[1]]=v;const oldOut=output.length;runLines(bodyStart,body.i,depth+1); }
+    i=body.i+1;continue;
+   }
+   m=raw.match(/^([A-Za-z_]\w*)\s*\(\s*\)\s*\{\s*$/);
+   if(m){let body=block(i+1,['}'],depth+1);funcs[m[1]]=lines.slice(i+1,body.i);i=body.i+1;continue}
+   m=raw.match(/^([A-Za-z_]\w*)\s*\(\s*\)\s*\{\s*(.*?)\s*\}\s*$/);
+   if(m){funcs[m[1]]=[m[2]];i++;continue}
+   if(/^[A-Za-z_]\w*=/.test(raw)){let k=raw.slice(0,raw.indexOf('=')),v=raw.slice(raw.indexOf('=')+1).trim();vars[k]=expand(v.replace(/^(['"])(.*)\1$/,'$2'));i++;continue}
+   if(/^read\s+/.test(raw)){let z=raw.replace(/^read\s+/,'').trim(),pm=z.match(/^-p\s+(['"])(.*?)\1\s+(.+)$/),key;if(pm){key=pm[3].trim().split(/\s+/)[0];vars[key]=window.prompt(expand(pm[2]),'')??''}else{key=z.split(/\s+/)[0]||'REPLY';vars[key]=window.prompt('Enter '+key+':','')??''}i++;continue}
+   if(raw==='break'||raw==='return'||raw==='exit')return {i,stop:raw};
+   let expanded=expand(raw),call=expanded.match(/^([A-Za-z_]\w*)\s*(.*)$/);
+   if(call&&funcs[call[1]]){let args=tokenize(call[2]),saved=scriptArgs;scriptArgs=args;runLines(0,funcs[call[1]].length,depth+1,funcs[call[1]]);scriptArgs=saved;i++;continue}
+   if(expanded===':'){i++;continue}
+   const result=command(expanded);if(result!==undefined&&result!=='')output.push(result);i++;
+  }
+  return {i,stop:'',out:[]};
+ }
+ function runLines(a,b,depth=0,source=lines){
+  const original=lines;
+  if(source!==lines){const result=[];for(let k=a;k<b;k++){let z=strip(source[k]);if(!z||z.startsWith('#'))continue;let expanded=expand(z);if(/^[A-Za-z_]\w*=/.test(z)){let ix=z.indexOf('=');vars[z.slice(0,ix)]=expand(z.slice(ix+1));continue}let v=command(expanded);if(v)result.push(v)}output.push(...result);return}
+  const result=block(a,['__never__'],depth);return result;
+ }
+ const r=block(0,[],0);
+ shellVars={...shellVars,...vars};
+ return output.join('\n');
+}
+
 function command(raw,pipeIn=''){let t=tokenize(raw);if(!t.length)return '';let c=t.shift(),a=t;
 if(aliases[c])return command(aliases[c]+' '+a.join(' '),pipeIn);
 const arg=(i,def)=>a[i]??def;
@@ -126,7 +187,7 @@ case 'whoami': return 'student';
 case 'chmod': {let p=a.at(-1),n=node(p);if(!n)throw Error('chmod: cannot access '+p);n.mode=a[0]==='+x'?'rwxr-xr-x':a[0];return ''}
 case 'gzip': {let p=a[0],n=node(p);if(!n||n.type!=='file')throw Error('gzip: '+p+': No such file');file(p+'.gz',btoa(unescape(encodeURIComponent(n.content))));rm(p);return ''}
 case 'gunzip': {let p=a[0],n=node(p);if(!n||n.type!=='file')throw Error('gunzip: '+p+': No such file');let dest=p.endsWith('.gz')?p.slice(0,-3):p+'.out';file(dest,decodeURIComponent(escape(atob(n.content))));rm(p);return ''}
-case 'sh': case 'bash': {let p=a[0];if(!p)throw Error(c+': missing script file');let src=readfile(p),out='';for(let ln of src.split('\n')){ln=ln.trim();if(ln&&!ln.startsWith('#'))out+=command(ln)+'\n'}return out.trimEnd()}
+case 'sh': case 'bash': {let p=a[0];if(!p)throw Error(c+': missing script file');let n=node(p);if(!n||n.type!=='file')throw Error(c+': '+p+': No such file');return runScript(p,a.slice(1))}
 case 'lpr': return 'lpr: print queue is not connected in this simulator';
 case 'lpq': return 'no print jobs';
 case 'sort': {let s=a.find(x=>!x.startsWith('-'))?readfile(a.find(x=>!x.startsWith('-'))):pipeIn;return s.split('\n').sort((x,y)=>a.includes('-r')?y.localeCompare(x):x.localeCompare(y)).join('\n')}
@@ -178,7 +239,7 @@ man:['Show the built-in manual summary for a supported command.','man COMMAND','
 chmod:['Change simulated file permissions. The common +x form marks a script executable.','chmod MODE FILE','chmod +x run.sh'],
 gzip:['Compress a text file into a simulated .gz file.','gzip FILE','gzip notes.txt'],
 gunzip:['Restore a simulated .gz file.','gunzip FILE.gz','gunzip notes.txt.gz'],
-sh:['Run a basic script file line by line in the simulator. Not all shell syntax is supported.','sh SCRIPT','sh hello.sh'],
+sh:['Run a shell script with variables, read input, if/else tests, for loops and functions. This is a safe Bash subset.','sh SCRIPT [ARGS...]','sh hello.sh'],
 bash:['Run a basic script file line by line in the simulator. Not all Bash syntax is supported.','bash SCRIPT','bash hello.sh'],
 sort:['Sort lines alphabetically. -r reverses the order.','sort [-r] [FILE]','sort names.txt'],
 uniq:['Remove adjacent duplicate lines. Sort first if duplicates are not already adjacent.','uniq [FILE]','sort names.txt | uniq'],
@@ -205,8 +266,8 @@ const commandOptions = {
  mv:'Moves or renames the source',
  more:'Press q in a real pager to quit; this simulator prints the file directly',
  less:'In a real pager, supports scrolling and search; this simulator prints the file directly',
- sh:'Runs supported script lines in the simulator; it is not a full POSIX shell',
- bash:'Runs supported script lines in the simulator; it is not a full Bash interpreter',
+ sh:'Supports variables, $ expansion, read -p, if/else/fi, numeric/string tests, for/in/do/done, functions and script arguments. Not a complete POSIX shell.',
+ bash:'Supports variables, $ expansion, read -p, if/else/fi, numeric/string tests, for/in/do/done, functions and script arguments. Not a complete Bash interpreter.',
  kill:'PID or %JOB selects a process/job; process termination is simulated',
  df:'-h human-readable disk sizes',
  du:'-sh show a summarized size · -sk show size in KiB',
