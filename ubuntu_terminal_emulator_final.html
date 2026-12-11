@@ -34,7 +34,7 @@ footer{max-width:1300px;margin:0 auto 24px;padding:0 18px;color:#aaa3b5;font-siz
 <section class="window">
  <div class="titlebar"><div class="dots"><i class="dot red"></i><i class="dot yellow"></i><i class="dot green"></i></div>student@ubuntu: ~</div>
  <div id="screen" role="log" aria-live="polite"></div>
- <div class="inputrow"><span id="prompt" class="prompt">student@ubuntu:~$</span><input id="command" autocomplete="off" spellcheck="false" aria-label="Enter Linux command" autofocus></div>
+ <div class="inputrow"><span id="prompt" class="prompt">student@ubuntu:~$</span><input id="command" autocomplete="off" spellcheck="false" aria-label="Enter Linux command" autofocus><button class="btn primary" id="eof" hidden>Ctrl+D</button></div>
 </section>
 <aside class="sidebar">
  <h3>Command quick reference</h3>
@@ -113,7 +113,7 @@ const arg=(i,def)=>a[i]??def;
 switch(c){
 case 'help': return `Ubuntu practice terminal — supported commands
 Navigation: pwd, cd [dir], ls [-la -lh -F], clear, history
-Files: mkdir [-p] dir, rmdir dir, touch file, cat file, cp [-r] src dst, mv src dst, rm [-r] file, find path -name pattern
+Files: mkdir [-p] dir, rmdir dir, touch file, cat file, cat > file (type lines, Ctrl+D to finish), cp [-r] src dst, mv src dst, rm [-r] file, find path -name pattern
 Text: head [-n N] file, tail [-n N] file, more file, less file, nl file, wc [-lwc] file, grep [-in] pattern file
 System: uname [-a], whoami, who, hostname, date, df [-h], du [-sh] [path], ps [-a], top, jobs, kill PID, nice command
 Shell scripting: variables, read, printf, tests, if/else, for/while/until, functions, arithmetic, script arguments, sh and bash, gunzip file
@@ -207,8 +207,14 @@ case 'true': return '';case 'false': throw Error('command returned false');
 default: throw Error(`${c}: command not found. Type 'help' to see supported commands.`);
 }}
 function runPipeline(line){let parts=splitOps(line),inputText='',last='';for(let i=0;i<parts.length;i++){let part=parts[i],op=part.op;if(op==='|'||op===null||op==='>'||op==='>>'){last=command(part.s,inputText);inputText=last;if(op==='>'||op==='>>'){let dest=parts[i+1]?.s;if(!dest)throw Error('syntax error near redirection');let name=tokenize(dest)[0];if(op==='>>'&&node(name))node(name).content+=last+'\n';else file(name,last+(last?'\n':''));return ''}}}return last}
-function execute(line){line=line.trim();if(!line)return;if(line==='clear'){screen.innerHTML='';return}write(`student@ubuntu:${cwd===HOME?'~':cwd.replace(HOME,'~')}$ ${line}`,'line cmd');history.push(line);hpos=history.length;try{let result='';for(let segment of line.split(/\s*&&\s*|\s*;\s*/)){if(segment.trim())result=runPipeline(segment.trim())}if(result!==undefined&&result!=='')write(result,'out')}catch(e){write(e.message,'err')}prompt()}
-input.addEventListener('keydown',e=>{if(e.key==='Enter'){let v=input.value;input.value='';execute(v)}else if(e.key==='ArrowUp'){e.preventDefault();if(hpos>0)input.value=history[--hpos]||''}else if(e.key==='ArrowDown'){e.preventDefault();if(hpos<history.length)input.value=history[++hpos]||''}else if(e.key==='Tab'){e.preventDefault();let v=input.value.split(' ').pop(),n=node(cwd);if(n&&n.type==='dir'){let match=Object.keys(n.children).find(x=>x.startsWith(v));if(match)input.value=input.value.slice(0,-v.length)+match}}});
+// Interactive cat: `cat`, `cat > file`, `cat >> file` read typed lines until Ctrl+D
+let reader=null;
+function startReader(op,dest){if(dest){let n=node(dest);if(n&&n.type==='dir')throw Error('bash: '+dest+': Is a directory');if(!n||op==='>')file(dest,'')}reader={dest,op};$('#eof').hidden=false;$('#prompt').textContent=''}
+function feedReader(v){write(v,'line cmd');if(reader.dest){let n=node(reader.dest);if(n)n.content+=v+'\n'}else write(v,'out')}
+function endReader(){if(input.value){feedReader(input.value);input.value=''}reader=null;$('#eof').hidden=true;prompt();input.focus()}
+$('#eof').addEventListener('click',endReader);
+function execute(line){line=line.trim();if(!line)return;if(line==='clear'){screen.innerHTML='';return}write(`student@ubuntu:${cwd===HOME?'~':cwd.replace(HOME,'~')}$ ${line}`,'line cmd');history.push(line);hpos=history.length;try{let result='';for(let segment of line.split(/\s*&&\s*|\s*;\s*/)){let sg=segment.trim();if(!sg)continue;let cm=sg.match(/^cat\s*(?:(>>?)\s*(\S+))?$/);if(cm){startReader(cm[1],cm[2]);result='';break}result=runPipeline(sg)}if(result!==undefined&&result!=='')write(result,'out')}catch(e){write(e.message,'err')}if(!reader)prompt()}
+input.addEventListener('keydown',e=>{if(reader){if(e.key==='Enter'){let v=input.value;input.value='';feedReader(v)}else if(e.ctrlKey&&(e.key==='d'||e.key==='c')){e.preventDefault();if(e.key==='c'){write(input.value+'^C','line cmd');input.value=''}endReader()}else if(e.key==='Tab'||e.key==='ArrowUp'||e.key==='ArrowDown')e.preventDefault();return}if(e.key==='Enter'){let v=input.value;input.value='';execute(v)}else if(e.key==='ArrowUp'){e.preventDefault();if(hpos>0)input.value=history[--hpos]||''}else if(e.key==='ArrowDown'){e.preventDefault();if(hpos<history.length)input.value=history[++hpos]||''}else if(e.key==='Tab'){e.preventDefault();let v=input.value.split(' ').pop(),n=node(cwd);if(n&&n.type==='dir'){let match=Object.keys(n.children).find(x=>x.startsWith(v));if(match)input.value=input.value.slice(0,-v.length)+match}}});
 const commandInfo = {
 pwd:['Print the current working directory.','pwd','pwd'],
 cd:['Change the current directory. Use .. for the parent, ~ for your home directory, and - for the previous directory.','cd [DIRECTORY]','cd Documents'],
