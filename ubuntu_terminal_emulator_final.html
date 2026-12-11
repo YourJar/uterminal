@@ -82,12 +82,13 @@ function runScript(path,args=[]){
  const src=readfile(path).replace(/\r/g,'').split('\n'),v={...shellVars,HOME,USER:'student',PWD:cwd},fn={},out=[];
  let status=0,stopped=false;
  const trim=s=>s.trim().replace(/\s+#.*$/,'').trim();
- const val=s=>String(s).replace(/\$\(\((.*?)\)\)/g,(_,e)=>String(calc(e))).replace(/\$\{#(\w+)\}/g,(_,k)=>String((v[k]||'').length)).replace(/\$\{(\w+):-([^}]*)\}/g,(_,k,d)=>v[k]||d).replace(/\$\{(\w+)\}/g,(_,k)=>v[k]??'').replace(/\$(\w+)/g,(_,k)=>v[k]??'').replace(/\$(\d+)/g,(_,n)=>args[+n-1]??'').replace(/\$#/g,String(args.length)).replace(/\$@|\$\*/g,args.join(' ')).replace(/\$\?/g,String(status));
+ const val=s=>String(s).replace(/\$\(\((.*?)\)\)/g,(_,e)=>String(calc(e))).replace(/\$(\d+)/g,(_,n)=>args[+n-1]??'').replace(/\$@|\$\*/g,args.join(' ')).replace(/\$#/g,String(args.length)).replace(/\$\?/g,String(status)).replace(/\$\{#(\w+)\}/g,(_,k)=>String((v[k]||'').length)).replace(/\$\{(\w+):-([^}]*)\}/g,(_,k,d)=>v[k]||d).replace(/\$\{(\w+)\}/g,(_,k)=>v[k]??'').replace(/\$(\w+)/g,(_,k)=>v[k]??'');
  function calc(e){let x=String(e).replace(/\b([A-Za-z_]\w*)\b/g,(_,k)=>v[k]??0);if(!/^[\d\s()+\-*/%<>=!&|.]+$/.test(x))throw Error('bash: invalid arithmetic expression');let t=x.match(/\d+(?:\.\d+)?|[()+\-*/%<>]/g)||[],p=0;const atom=()=>{let z=t[p++];if(z==='('){let n=expr();p++;return n}if(z==='-')return -atom();return Number(z)};const mul=()=>{let n=atom();while(['*','/','%'].includes(t[p])){let o=t[p++],b=atom();n=o==='*'?n*b:o==='/'?n/b:n%b}return n};const expr=()=>{let n=mul();while(['+','-'].includes(t[p])){let o=t[p++],b=mul();n=o==='+'?n+b:n-b}return n};return expr()}
  function test(s){s=val(s).replace(/^\[\[?\s*/,'').replace(/\s*\]\]?$/,'').trim();let m=s.match(/^(.*?)\s+(-eq|-ne|-gt|-ge|-lt|-le|=|==|!=|-n|-z|-e|-f|-d)\s+(.*?)$/);if(!m)return !!s;let a=m[1].replace(/^['"]|['"]$/g,''),b=m[3].replace(/^['"]|['"]$/g,''),o=m[2];if(o==='='||o==='==')return a===b;if(o==='!=')return a!==b;if(o==='-n')return !!a;if(o==='-z')return !a;if(['-e','-f','-d'].includes(o)){let n=node(a);return !!n&&(o==='-e'||o==='-f'&&n.type==='file'||o==='-d'&&n.type==='dir')}a=Number(a);b=Number(b);return o==='-eq'?a===b:o==='-ne'?a!==b:o==='-gt'?a>b:o==='-ge'?a>=b:o==='-lt'?a<b:a<=b}
  function endAt(lines,from,stop){let d=0;for(let i=from;i<lines.length;i++){let z=trim(lines[i]),w=z.split(/\s/)[0];if(['if','for','while','until','case'].includes(w))d++;if(stop.includes(z)&&d===0)return i;if(['fi','done','esac'].includes(w)&&d>0)d--;}return lines.length}
  function simple(s){s=s.trim();if(!s)return;
  let m=s.match(/^([A-Za-z_]\w*)=(.*)$/);if(m){v[m[1]]=val(m[2].replace(/^['"]|['"]$/g,''));return}
+ m=s.match(/^let\s+(.+)$/);if(m){for(let expr of tokenize(m[1])){let z=expr.match(/^([A-Za-z_]\w*)=(.*)$/);if(!z)throw Error('let: invalid expression: '+expr);v[z[1]]=String(calc(val(z[2])))}return}
  m=s.match(/^(local|export|readonly|declare|unset)\s+(.+)$/);if(m){for(let x of tokenize(val(m[2]))){if(m[1]==='unset')delete v[x];else{let j=x.indexOf('=');if(j>0)v[x.slice(0,j)]=x.slice(j+1);else if(m[1]==='export')v[x]=v[x]||''}}return}
  m=s.match(/^read\s+(?:-p\s+(['"])(.*?)\1\s+)?([\w]+)/);if(m){v[m[3]]=window.prompt(m[2]?val(m[2]):'Enter '+m[3]+':','')??'';return}
  m=s.match(/^printf\s+([\s\S]+)$/);if(m){let a=tokenize(val(m[1])),fmt=(a.shift()||'').replace(/\\n/g,'\n').replace(/\\t/g,'\t'),i=0;return fmt.replace(/%[sdif]|%%/g,x=>x==='%%'?'%':String(a[i++]??''))}
@@ -110,6 +111,7 @@ function runScript(path,args=[]){
 function command(raw,pipeIn=''){let t=tokenize(raw);if(!t.length)return '';let c=t.shift(),a=t;
 if(aliases[c])return command(aliases[c]+' '+a.join(' '),pipeIn);
 const arg=(i,def)=>a[i]??def;
+if((c.startsWith('./')||c.startsWith('/'))&&node(c)?.type==='file'){return runScript(c,a)}
 switch(c){
 case 'help': return `Ubuntu practice terminal — supported commands
 Navigation: pwd, cd [dir], ls [-la -lh -F], clear, history
