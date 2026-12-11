@@ -77,7 +77,29 @@ function list(path,opts=[]){let p=norm(path||'.'),n=node(p);if(!n)throw Error('l
 function readfile(p){let n=node(p);if(!n)throw Error('cat: '+p+': No such file or directory');if(n.type!=='file')throw Error('cat: '+p+': Is a directory');return n.content}
 function rm(p,recursive=false){let n=node(p);if(!n)throw Error('rm: cannot remove '+p+': No such file or directory');if(norm(p)==='/'||norm(p)===HOME)throw Error('Permission denied: protected directory');if(n.type==='dir'&&!recursive)throw Error('rm: cannot remove '+p+': Is a directory (use -r)');if(n.type==='dir'&&Object.keys(n.children).length&&!recursive)throw Error('Directory not empty');delete node(parent(p)).children[base(p)]}
 function copy(src,dst){let n=node(src);if(!n)throw Error('cp: cannot stat '+src+': No such file or directory');let dest=node(dst);if(dest&&dest.type==='dir')dst=norm(dst+'/'+base(src));else dst=norm(dst);let clone=JSON.parse(JSON.stringify(n));put(dst,clone)}
-function move(src,dst){copy(src,dst);rm(src,true)}
+function move(src,dst){
+ let sourcePath=norm(src),source=node(sourcePath);
+ if(!source)throw Error('mv: cannot stat '+src+': No such file or directory');
+ if(sourcePath==='/'||sourcePath===HOME)throw Error('mv: cannot move protected directory '+src);
+ let destPath=norm(dst),destNode=node(destPath);
+ if(destNode&&destNode.type==='dir')destPath=norm(destPath+'/'+base(sourcePath));
+ if(destPath===sourcePath)return;
+ if(source.type==='dir'&&(destPath===sourcePath||destPath.startsWith(sourcePath+'/')))throw Error("mv: cannot move '"+src+"' to a subdirectory of itself");
+ let destParent=node(parent(destPath));
+ if(!destParent||destParent.type!=='dir')throw Error('mv: cannot move to '+dst+': No such directory');
+ if(destPath==='/'||destPath===HOME)throw Error('mv: cannot overwrite protected directory');
+ let existing=node(destPath);
+ if(existing){
+  if(source.type==='file'&&existing.type==='dir')throw Error('mv: cannot overwrite directory '+destPath+' with non-directory');
+  if(source.type==='dir'&&existing.type==='file')throw Error('mv: cannot overwrite non-directory '+destPath+' with directory');
+  if(existing.type==='dir'&&Object.keys(existing.children).length)throw Error('mv: cannot overwrite non-empty directory '+destPath);
+ }
+ // Validate everything before changing either directory, then move the original node.
+ if(existing)delete destParent.children[base(destPath)];
+ destParent.children[base(destPath)]=source;
+ let sourceParent=node(parent(sourcePath));
+ delete sourceParent.children[base(sourcePath)];
+}
 function fmtSize(n){return n<1024?n+'B':(n/1024).toFixed(1)+'K'}
 
 let shellVars={};
