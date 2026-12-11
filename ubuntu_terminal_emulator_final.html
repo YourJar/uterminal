@@ -127,7 +127,47 @@ case 'ls': {let opts=a.filter(x=>x.startsWith('-')),paths=a.filter(x=>!x.startsW
 case 'mkdir': {let paths=a.filter(x=>!x.startsWith('-'));if(!paths.length)throw Error('mkdir: missing operand');for(let p of paths){if(node(p))throw Error('mkdir: cannot create directory '+p+': File exists');if(a.includes('-p'))mkdirp(p);else{let par=node(parent(p));if(!par||par.type!=='dir')throw Error('mkdir: cannot create directory '+p+': No such file or directory');put(p,{type:'dir',children:{}})}}return ''}
 case 'rmdir': for(let p of a){let n=node(p);if(!n)throw Error('rmdir: failed to remove '+p+': No such file or directory');if(n.type!=='dir'||Object.keys(n.children).length)throw Error('rmdir: failed to remove '+p+': Directory not empty');delete node(parent(p)).children[base(p)]}return '';
 case 'touch': if(!a.length)throw Error('touch: missing file operand');for(let p of a){if(!node(p))file(p,'');}return '';
-case 'cat': if(!a.length)return pipeIn;return a.map(readfile).join('\n');
+case 'cat': {
+ let opts={number:false,numberNonblank:false,squeeze:false,ends:false,tabs:false,showNonprinting:false},files=[],parse=true;
+ for(let i=0;i<a.length;i++){
+  let x=a[i];
+  if(parse&&x==='--'){parse=false;continue}
+  if(parse&&x.startsWith('-')&&x!=='-'){
+   if(x==='--number')opts.number=true;
+   else if(x==='--number-nonblank')opts.numberNonblank=true;
+   else if(x==='--squeeze-blank')opts.squeeze=true;
+   else if(x==='--show-ends')opts.ends=true;
+   else if(x==='--show-tabs')opts.tabs=true;
+   else if(x==='--show-nonprinting')opts.showNonprinting=true;
+   else if(/^-[A-Za-z]+$/.test(x)){
+    for(let flag of x.slice(1)){
+     if(flag==='n')opts.number=true;
+     else if(flag==='b')opts.numberNonblank=true;
+     else if(flag==='s')opts.squeeze=true;
+     else if(flag==='E')opts.ends=true;
+     else if(flag==='T')opts.tabs=true;
+     else if(flag==='A'){opts.ends=true;opts.tabs=true;opts.showNonprinting=true}
+     else if(flag==='v')opts.showNonprinting=true;
+     else throw Error("cat: invalid option -- '"+flag+"'");
+    }
+   }else throw Error("cat: unrecognized option '"+x+"'");
+  }else{parse=false;files.push(x)}
+ }
+ if(opts.numberNonblank)opts.number=false;
+ let data=files.length?files.map(p=>p==='-'?pipeIn:readfile(p)).join(''):pipeIn;
+ let lines=data.split('\n'),result=[],lineNo=1,prevBlank=false;
+ for(let i=0;i<lines.length;i++){
+  let line=lines[i],isBlank=line.length===0;
+  if(opts.squeeze&&isBlank&&prevBlank)continue;
+  prevBlank=isBlank;
+  if(opts.number||opts.numberNonblank&&!isBlank)line=String(lineNo++).padStart(6)+'  '+line;
+  if(opts.tabs)line=line.replace(/\t/g,'^I');
+  if(opts.showNonprinting)line=line.replace(/[\x00-\x08\x0b-\x1f\x7f]/g,ch=>'^'+String.fromCharCode(ch.charCodeAt(0)===127?63:ch.charCodeAt(0)+64));
+  if(opts.ends&&(i<lines.length-1||data.endsWith('\n')))line+='$';
+  result.push(line);
+ }
+ return result.join('\n');
+}
 case 'echo': return a.join(' ').replace(/\\n/g,'\n');
 case 'cp': case 'mv': {let x=a.filter(v=>!v.startsWith('-'));if(x.length<2)throw Error(c+': missing file operand');if(c==='cp')copy(x[0],x[1]);else move(x[0],x[1]);return ''}
 case 'rm': {let rec=a.includes('-r')||a.includes('-rf')||a.includes('-fr');let xs=a.filter(v=>!v.startsWith('-'));if(!xs.length)throw Error('rm: missing operand');xs.forEach(p=>rm(p,rec));return ''}
@@ -176,7 +216,7 @@ ls:['List files and directories. -l shows a detailed listing; -a includes hidden
 mkdir:['Create one or more directories. Use -p to create missing parent directories too.','mkdir [-p] DIRECTORY','mkdir -p projects/demo'],
 rmdir:['Remove an empty directory. It will fail if the directory contains files.','rmdir DIRECTORY','rmdir old-folder'],
 touch:['Create an empty file if it does not exist.','touch FILE','touch notes.txt'],
-cat:['Display the contents of a file. It can also receive input from a pipe.','cat FILE','cat notes.txt'],
+cat:['Display and concatenate files or standard input. Supports -n, -b, -s, -E, -T, -A and long equivalents.','cat [OPTIONS] [FILE...]','cat -n notes.txt'],
 cp:['Copy a file to another name or directory. The simulator supports ordinary file copies.','cp SOURCE DESTINATION','cp notes.txt backup.txt'],
 mv:['Move or rename a file or directory.','mv SOURCE DESTINATION','mv draft.txt final.txt'],
 rm:['Remove a file. Use -r to remove a directory tree. Protected home/root folders cannot be deleted.','rm [-r] FILE_OR_DIRECTORY','rm -r old-project'],
