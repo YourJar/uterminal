@@ -26,6 +26,8 @@ main{max-width:1300px;margin:24px auto;padding:0 18px;display:grid;grid-template
 .status{font-size:11px;color:#aaa3b5;margin-top:14px;line-height:1.5}
 footer{max-width:1300px;margin:0 auto 24px;padding:0 18px;color:#aaa3b5;font-size:12px}
 @media(max-width:850px){main{grid-template-columns:1fr}.sidebar{order:2}#screen{max-height:58vh}}
+
+#nano-editor{position:fixed;inset:0;z-index:50;background:#171421;display:flex;flex-direction:column;color:#eee;font-family:Ubuntu,Arial,sans-serif}#nano-editor[hidden]{display:none}.nano-head,.nano-foot{background:#302c38;padding:12px 18px;display:flex;align-items:center;gap:14px}.nano-head strong{color:#8ae234}.nano-head span{color:#c9c3d1;font-size:13px}.nano-head button{margin-left:auto}.nano-area{flex:1;width:100%;resize:none;border:0;outline:0;background:#171421;color:#f5f5f5;padding:18px;font:16px/1.55 "Ubuntu Mono",Consolas,monospace;tab-size:4;white-space:pre;overflow:auto}.nano-foot{justify-content:space-between;flex-wrap:wrap;font:12px "Ubuntu Mono",Consolas,monospace}.nano-keys{display:flex;gap:14px;flex-wrap:wrap}.nano-keys b{background:#51465b;padding:3px 6px;border-radius:3px;color:#fff}.nano-status{color:#8ae234;min-height:1em}
 </style>
 </head>
 <body>
@@ -50,6 +52,7 @@ footer{max-width:1300px;margin:0 auto 24px;padding:0 18px;color:#aaa3b5;font-siz
 </aside>
 </main>
 <footer>Ubuntu-inspired learning terminal · Commands are simulated in a safe browser sandbox. Practice files are temporary and reset when the page is refreshed or the filesystem is reset.</footer>
+<div id="nano-editor" hidden role="dialog" aria-modal="true" aria-label="Nano text editor"><div class="nano-head"><strong>GNU nano · simulated editor</strong><span id="nano-filename"></span><button class="btn primary" id="nano-save" type="button">Save (Ctrl+O)</button><button class="btn" id="nano-exit" type="button">Exit (Ctrl+X)</button></div><textarea id="nano-text" class="nano-area" spellcheck="false" aria-label="File contents"></textarea><div class="nano-foot"><div class="nano-keys"><span><b>^O</b> Save</span><span><b>^X</b> Exit</span><span><b>^K</b> Cut line</span><span><b>^U</b> Paste line</span></div><div id="nano-status" class="nano-status" role="status" aria-live="polite">Ready</div></div></div>
 <script>
 (()=> {
 const $=s=>document.querySelector(s), screen=$('#screen'), input=$('#command');
@@ -115,7 +118,7 @@ if((c.startsWith('./')||c.startsWith('/'))&&node(c)?.type==='file'){return runSc
 switch(c){
 case 'help': return `Ubuntu practice terminal — supported commands
 Navigation: pwd, cd [dir], ls [-la -lh -F], clear, history
-Files: mkdir [-p] dir, rmdir dir, touch file, cat file, cat > file (type lines, Ctrl+D to finish), cp [-r] src dst, mv src dst, rm [-r] file, find path -name pattern
+Files: mkdir [-p] dir, rmdir dir, touch file, nano file (edit), cat file, cat > file (type lines, Ctrl+D to finish), cp [-r] src dst, mv src dst, rm [-r] file, find path -name pattern
 Text: head [-n N] file, tail [-n N] file, more file, less file, nl file, wc [-lwc] file, grep [-in] pattern file
 System: uname [-a], whoami, who, hostname, date, df [-h], du [-sh] [path], ps [-a], top, jobs, kill PID, nice command
 Shell scripting: variables, read, printf, tests, if/else, for/while/until, functions, arithmetic, script arguments, sh and bash, gunzip file
@@ -210,12 +213,18 @@ default: throw Error(`${c}: command not found. Type 'help' to see supported comm
 }}
 function runPipeline(line){let parts=splitOps(line),inputText='',last='';for(let i=0;i<parts.length;i++){let part=parts[i],op=part.op;if(op==='|'||op===null||op==='>'||op==='>>'){last=command(part.s,inputText);inputText=last;if(op==='>'||op==='>>'){let dest=parts[i+1]?.s;if(!dest)throw Error('syntax error near redirection');let name=tokenize(dest)[0];if(op==='>>'&&node(name))node(name).content+=last+'\n';else file(name,last+(last?'\n':''));return ''}}}return last}
 // Interactive cat: `cat`, `cat > file`, `cat >> file` read typed lines until Ctrl+D
+let nanoState=null,nanoCutBuffer='';
+function startNano(path){let n=node(path);if(n&&n.type==='dir')throw Error('nano: '+path+': Is a directory');if(!n)file(path,'');n=node(path);nanoState={path:norm(path),original:n.content};$('#nano-filename').textContent=nanoState.path;$('#nano-text').value=n.content;$('#nano-status').textContent='';$('#nano-editor').hidden=false;input.blur();$('#nano-text').focus()}
+function saveNano(){if(!nanoState)return;let n=node(nanoState.path);if(!n||n.type!=='file')file(nanoState.path,'');node(nanoState.path).content=$('#nano-text').value;nanoState.original=$('#nano-text').value;$('#nano-status').textContent='Saved '+nanoState.path}
+function exitNano(){if(!nanoState)return;let changed=$('#nano-text').value!==nanoState.original;if(changed&&confirm('Save changes to '+nanoState.path+'?'))saveNano();$('#nano-editor').hidden=true;nanoState=null;prompt();input.focus()}
+$('#nano-save').addEventListener('click',saveNano);$('#nano-exit').addEventListener('click',exitNano);
+$('#nano-text').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();saveNano()}else if(e.ctrlKey&&e.key.toLowerCase()==='x'){e.preventDefault();exitNano()}else if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();let t=e.currentTarget,a=t.value,p=t.selectionStart,ls=a.lastIndexOf('\\n',p-1)+1,le=a.indexOf('\\n',p);if(le<0)le=a.length;else le++;nanoCutBuffer=a.slice(ls,le);t.value=a.slice(0,ls)+a.slice(le);t.selectionStart=t.selectionEnd=ls}else if(e.ctrlKey&&e.key.toLowerCase()==='u'){e.preventDefault();let t=e.currentTarget,a=t.value,p=t.selectionStart;t.value=a.slice(0,p)+nanoCutBuffer+a.slice(p);t.selectionStart=t.selectionEnd=p+nanoCutBuffer.length}});
 let reader=null;
 function startReader(op,dest){if(dest){let n=node(dest);if(n&&n.type==='dir')throw Error('bash: '+dest+': Is a directory');if(!n||op==='>')file(dest,'')}reader={dest,op};$('#eof').hidden=false;$('#prompt').textContent=''}
 function feedReader(v){write(v,'line cmd');if(reader.dest){let n=node(reader.dest);if(n)n.content+=v+'\n'}else write(v,'out')}
 function endReader(){if(input.value){feedReader(input.value);input.value=''}reader=null;$('#eof').hidden=true;prompt();input.focus()}
 $('#eof').addEventListener('click',endReader);
-function execute(line){line=line.trim();if(!line)return;if(line==='clear'){screen.innerHTML='';return}write(`student@ubuntu:${cwd===HOME?'~':cwd.replace(HOME,'~')}$ ${line}`,'line cmd');history.push(line);hpos=history.length;try{let result='';for(let segment of line.split(/\s*&&\s*|\s*;\s*/)){let sg=segment.trim();if(!sg)continue;let cm=sg.match(/^cat\s*(?:(>>?)\s*(\S+))?$/);if(cm){startReader(cm[1],cm[2]);result='';break}result=runPipeline(sg)}if(result!==undefined&&result!=='')write(result,'out')}catch(e){write(e.message,'err')}if(!reader)prompt()}
+function execute(line){line=line.trim();if(!line)return;if(line==='clear'){screen.innerHTML='';return}write(`student@ubuntu:${cwd===HOME?'~':cwd.replace(HOME,'~')}$ ${line}`,'line cmd');history.push(line);hpos=history.length;try{let result='';for(let segment of line.split(/\s*&&\s*|\s*;\s*/)){let sg=segment.trim();if(!sg)continue;let nm=sg.match(/^nano\s+(.+)$/);if(nm){startNano(tokenize(nm[1])[0]);result='';break}let cm=sg.match(/^cat\s*(?:(>>?)\s*(\S+))?$/);if(cm){startReader(cm[1],cm[2]);result='';break}result=runPipeline(sg)}if(result!==undefined&&result!=='')write(result,'out')}catch(e){write(e.message,'err')}if(!reader)prompt()}
 input.addEventListener('keydown',e=>{if(reader){if(e.key==='Enter'){let v=input.value;input.value='';feedReader(v)}else if(e.ctrlKey&&(e.key==='d'||e.key==='c')){e.preventDefault();if(e.key==='c'){write(input.value+'^C','line cmd');input.value=''}endReader()}else if(e.key==='Tab'||e.key==='ArrowUp'||e.key==='ArrowDown')e.preventDefault();return}if(e.key==='Enter'){let v=input.value;input.value='';execute(v)}else if(e.key==='ArrowUp'){e.preventDefault();if(hpos>0)input.value=history[--hpos]||''}else if(e.key==='ArrowDown'){e.preventDefault();if(hpos<history.length)input.value=history[++hpos]||''}else if(e.key==='Tab'){e.preventDefault();let v=input.value.split(' ').pop(),n=node(cwd);if(n&&n.type==='dir'){let match=Object.keys(n.children).find(x=>x.startsWith(v));if(match)input.value=input.value.slice(0,-v.length)+match}}});
 const commandInfo = {
 pwd:['Print the current working directory.','pwd','pwd'],
